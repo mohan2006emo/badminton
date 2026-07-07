@@ -1,0 +1,1263 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#34D399" />
+  <title>拔德敏腾 · 羽毛球H5</title>
+  <!-- TailwindCSS 通过 CDN 引入，仅在浏览器端运行，适配移动端/微信浏览器 -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Supabase JS SDK 来自 jsDelivr，确保 file:// 协议下也能在支持 CORS 的浏览器中加载 -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+  <script>
+    // TailwindCSS 自定义配置：定义项目主色、段位配色与字体
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50:  '#ECFDF5',
+              100: '#D1FAE5',
+              200: '#A7F3D0',
+              300: '#6EE7B7',
+              400: '#34D399',
+              500: '#10B981',
+              600: '#059669'
+            },
+            tier: {
+              bronze:   '#9CA3AF',
+              silver:   '#BFDBFE',
+              gold:     '#FCD34D',
+              platinum: '#DDD6FE',
+              diamond:  '#A5F3FC',
+              master:   '#FB923C',
+              legend:   '#FACC15'
+            }
+          },
+          fontFamily: {
+            sans: ['"PingFang SC"', '"Hiragino Sans GB"', '"Microsoft YaHei"', 'system-ui', 'sans-serif']
+          },
+          boxShadow: {
+            soft: '0 6px 20px -8px rgba(16,185,129,0.35)',
+            card: '0 4px 16px -6px rgba(0,0,0,0.08)'
+          },
+          keyframes: {
+            fadein:  { '0%': { opacity: 0, transform: 'translateY(6px)' }, '100%': { opacity: 1, transform: 'translateY(0)' } },
+            pop:     { '0%': { transform: 'scale(.92)' }, '60%': { transform: 'scale(1.04)' }, '100%': { transform: 'scale(1)' } },
+            slideup: { '0%': { transform: 'translateY(20px)', opacity: 0 }, '100%': { transform: 'translateY(0)', opacity: 1 } }
+          },
+          animation: {
+            fadein: 'fadein .35s ease-out both',
+            pop:    'pop .25s ease-out both',
+            slideup:'slideup .4s ease-out both'
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* 全局基础样式与手机端适配 */
+    html, body { height: 100%; }
+    body {
+      -webkit-tap-highlight-color: transparent;
+      background: linear-gradient(180deg, #ECFDF5 0%, #F9FAFB 35%, #FFFFFF 100%);
+      font-family: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
+      color: #111827;
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    /* 隐藏滚动条但保留滚动能力（移动端更干净） */
+    .scrollbar-hide::-webkit-scrollbar { display: none; }
+    .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+    /* 按钮点击缩放反馈 */
+    .btn-press { transition: transform .12s ease, box-shadow .2s ease, background-color .2s ease; }
+    .btn-press:active { transform: scale(.95); }
+    /* 输入框聚焦高亮 */
+    .input-focus { transition: box-shadow .2s ease, border-color .2s ease; }
+    .input-focus:focus { outline: none; border-color: #34D399; box-shadow: 0 0 0 4px rgba(52,211,153,.18); }
+    /* 视图切换淡入 */
+    .view { animation: fadein .35s ease-out both; }
+    @keyframes fadein { 0% { opacity: 0; transform: translateY(6px);} 100% { opacity: 1; transform: translateY(0);} }
+    /* 段位色带 */
+    .tier-bar { position: absolute; left: 0; top: 0; bottom: 0; width: 6px; border-radius: 999px; }
+    .tier-bronze   { background: #9CA3AF; }
+    .tier-silver   { background: #BFDBFE; }
+    .tier-gold     { background: #FCD34D; }
+    .tier-platinum { background: #DDD6FE; }
+    .tier-diamond  { background: #A5F3FC; }
+    .tier-master   { background: #FB923C; }
+    .tier-legend   {
+      background: linear-gradient(135deg, #FDE68A, #F59E0B, #B45309);
+      box-shadow: 0 0 12px rgba(245,158,11,.45);
+    }
+    /* 星级 */
+    .star { width: 22px; height: 22px; display: inline-block; cursor: pointer; }
+    .star svg { width: 100%; height: 100%; }
+    /* 底部导航激活指示 */
+    .tab-active { color: #10B981; }
+    .tab-active .tab-ico { transform: translateY(-2px); }
+    .tab-ico { transition: transform .2s ease; }
+    /* 模态层 */
+    .modal-mask { background: rgba(15,23,42,.45); backdrop-filter: blur(4px); }
+    /* 空状态 */
+    .empty-illust {
+      background: radial-gradient(circle at 50% 30%, #D1FAE5 0%, transparent 60%);
+    }
+    /* 头像圆形底色循环 */
+    .avatar-bg { background: linear-gradient(135deg, #A7F3D0, #34D399); color: #064E3B; }
+    /* 绿色徽章脉冲 */
+    .pulse-dot::after {
+      content: ''; position: absolute; inset: -2px; border-radius: 999px;
+      box-shadow: 0 0 0 0 rgba(16,185,129,.6); animation: pulse 1.6s infinite;
+    }
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 rgba(16,185,129,.6); }
+      70% { box-shadow: 0 0 0 10px rgba(16,185,129,0); }
+      100% { box-shadow: 0 0 0 0 rgba(16,185,129,0); }
+    }
+    /* 移动端图片缩略 */
+    .photo-thumb { background-size: cover; background-position: center; }
+    /* 滑入式 Toast */
+    .toast { animation: slideup .3s ease-out both; }
+  </style>
+</head>
+<body class="overflow-x-hidden">
+
+  <!-- 应用根容器：手机端宽度居中，最大 480px -->
+  <div id="app" class="mx-auto w-full max-w-[480px] min-h-screen relative pb-24">
+
+    <!-- 顶部品牌条（首页可见） -->
+    <header id="topBar" class="hidden sticky top-0 z-30 bg-white/85 backdrop-blur border-b border-gray-100">
+      <div class="flex items-center justify-between px-5 py-3">
+        <div class="flex items-center gap-2">
+          <div class="w-9 h-9 rounded-2xl bg-gradient-to-br from-brand-300 to-brand-500 flex items-center justify-center shadow-soft">
+            <span class="text-white text-lg">🏸</span>
+          </div>
+          <div>
+            <div class="text-base font-extrabold tracking-wide text-gray-800">拔德敏腾</div>
+            <div class="text-[10px] text-gray-400 -mt-0.5">BadminTon · 轻量约球</div>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btnSearchFriend" class="btn-press w-9 h-9 rounded-full bg-brand-50 text-brand-600 flex items-center justify-center shadow-card" aria-label="搜索球友">
+            <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          </button>
+          <button id="btnInvites" class="btn-press relative w-9 h-9 rounded-full bg-brand-50 text-brand-600 flex items-center justify-center shadow-card" aria-label="邀约提醒">
+            <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 17h5l-1.4-1.4A2 2 0 0 1 18 14.2V11a6 6 0 1 0-12 0v3.2c0 .5-.2 1-.6 1.4L4 17h5"/><path d="M9 17a3 3 0 0 0 6 0"/></svg>
+            <span id="inviteBadge" class="hidden absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center">0</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- 登录视图 -->
+    <section id="view-login" class="view px-6 pt-16">
+      <div class="flex flex-col items-center mb-10 mt-8">
+        <div class="w-20 h-20 rounded-3xl bg-gradient-to-br from-brand-300 to-brand-500 flex items-center justify-center shadow-soft animate-pop">
+          <span class="text-white text-4xl">🏸</span>
+        </div>
+        <h1 class="mt-5 text-2xl font-extrabold text-gray-800 tracking-wide">拔德敏腾</h1>
+        <p class="mt-1 text-xs text-gray-400">球场相见，胜负可期 ✦ BadminTon</p>
+      </div>
+
+      <div class="bg-white rounded-3xl shadow-card p-5 border border-brand-100">
+        <label class="text-xs text-gray-500 mb-2 block">手机号登录（仅支持 11 位中国大陆手机号）</label>
+        <div class="flex items-center gap-2">
+          <span class="text-base text-gray-700 font-semibold pl-1">+86</span>
+          <input id="loginPhone" inputmode="numeric" maxlength="11" placeholder="请输入 11 位手机号"
+                 class="input-focus flex-1 px-4 py-3 rounded-2xl border border-gray-200 text-base tracking-wider" />
+        </div>
+        <p class="text-[11px] text-gray-400 mt-2">已彻底移除短信验证码 / OTP 逻辑。系统仅校验 11 位数字即可直接登录。</p>
+        <button id="btnLogin" class="btn-press mt-4 w-full py-3 rounded-2xl bg-gradient-to-r from-brand-400 to-brand-500 text-white font-semibold shadow-soft">立即登录 / 注册</button>
+      </div>
+
+      <!-- 新用户补全资料弹层（默认隐藏） -->
+      <div id="modalProfile" class="hidden fixed inset-0 z-50 modal-mask flex items-end sm:items-center justify-center">
+        <div class="bg-white w-full max-w-[480px] rounded-t-3xl sm:rounded-3xl p-6 animate-slideup">
+          <h3 id="pfTitle" class="text-lg font-bold text-gray-800">完善资料 · 一起开打</h3>
+          <p id="pfDesc" class="text-xs text-gray-400 mt-1">仅需 3 项，球友会更快认识你</p>
+          <div class="mt-4 space-y-3">
+            <div>
+              <label class="text-xs text-gray-500">昵称</label>
+              <input id="pfNick" class="input-focus mt-1 w-full px-4 py-3 rounded-2xl border border-gray-200" placeholder="例如：阿飞" />
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="text-xs text-gray-500">球龄（年）</label>
+                <input id="pfYears" type="number" min="0" max="60" class="input-focus mt-1 w-full px-4 py-3 rounded-2xl border border-gray-200" placeholder="3" />
+              </div>
+              <div>
+                <label class="text-xs text-gray-500">打法</label>
+                <select id="pfStyle" class="input-focus mt-1 w-full px-4 py-3 rounded-2xl border border-gray-200 bg-white">
+                  <option value="单打">单打</option>
+                  <option value="双打">双打</option>
+                  <option value="全能">全能</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label class="text-xs text-gray-500">头像（选一个 emoji）</label>
+              <div id="pfAvatarPicker" class="mt-2 flex flex-wrap gap-2"></div>
+            </div>
+          </div>
+          <button id="btnPfSave" class="btn-press mt-5 w-full py-3 rounded-2xl bg-gradient-to-r from-brand-400 to-brand-500 text-white font-semibold shadow-soft">保存并进入</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 主框架（登录后显示） -->
+    <main id="mainFrame" class="hidden">
+      <!-- Tab1：首页 -->
+      <section id="view-home" class="view px-4 pt-4">
+        <!-- 邀约横幅 -->
+        <div id="inviteBanner" class="hidden mb-3 rounded-2xl bg-red-50 border border-red-100 p-3 flex items-center justify-between">
+          <div class="text-sm text-red-600">你有新的球局邀约待处理</div>
+          <button id="btnOpenInvites" class="text-xs text-red-600 font-semibold">查看 →</button>
+        </div>
+
+        <!-- 推荐球友 -->
+        <div class="flex items-center justify-between mb-2 px-1">
+          <h2 class="text-sm font-bold text-gray-700">🏸 今日适合切磋的球友</h2>
+          <span id="recRefresh" class="text-xs text-brand-600">换一批</span>
+        </div>
+        <div id="recommendList" class="space-y-2"></div>
+
+        <!-- 我的好友 -->
+        <div class="flex items-center justify-between mt-5 mb-2 px-1">
+          <h2 class="text-sm font-bold text-gray-700">👥 我的球友</h2>
+          <div class="flex items-center gap-2">
+            <button id="btnAddFriendInline" type="button" class="btn-press text-xs px-3 py-1.5 rounded-full bg-brand-500 text-white font-semibold shadow-card flex items-center gap-1 relative z-10">
+              <span>+</span><span>添加球友</span>
+            </button>
+            <span id="friendCount" class="text-xs text-gray-400">0 位</span>
+          </div>
+        </div>
+        <div id="friendList" class="space-y-2"></div>
+      </section>
+
+      <!-- Tab2：对战记录 -->
+      <section id="view-records" class="view px-4 pt-4 hidden">
+        <div class="flex items-center justify-between mb-3 px-1">
+          <h2 class="text-base font-bold text-gray-800">📋 历史对局</h2>
+          <button id="btnAddMatch" class="btn-press px-3 py-2 rounded-2xl bg-gradient-to-r from-brand-400 to-brand-500 text-white text-sm font-semibold shadow-soft">+ 新增录入</button>
+        </div>
+        <div id="recordList" class="space-y-3"></div>
+      </section>
+
+      <!-- Tab3：排行榜 -->
+      <section id="view-rank" class="view px-4 pt-4 hidden">
+        <div class="flex items-center justify-between mb-3 px-1">
+          <h2 class="text-base font-bold text-gray-800">🏆 段位积分榜</h2>
+          <span class="text-xs text-gray-400">按积分降序</span>
+        </div>
+        <div id="rankList" class="space-y-2"></div>
+      </section>
+
+      <!-- Tab4：个人中心 -->
+      <section id="view-profile" class="view px-4 pt-4 hidden">
+        <!-- 用户卡 -->
+        <div class="bg-gradient-to-br from-brand-300 to-brand-500 rounded-3xl p-5 shadow-soft text-white relative overflow-hidden">
+          <div class="absolute -right-6 -top-6 w-28 h-28 rounded-full bg-white/10"></div>
+          <div class="absolute -right-2 -bottom-8 w-24 h-24 rounded-full bg-white/10"></div>
+          <div class="flex items-center gap-3 relative">
+            <div id="meAvatar" class="w-14 h-14 rounded-2xl bg-white/30 flex items-center justify-center text-2xl">🏸</div>
+            <div>
+              <div class="text-lg font-extrabold" id="meNick">--</div>
+              <div class="text-xs opacity-90" id="meMeta">--</div>
+            </div>
+
+          </div>
+          <div class="mt-4 flex items-center justify-between relative">
+            <div>
+              <div class="text-[11px] opacity-90">段位</div>
+              <div class="text-base font-extrabold" id="meTier">--</div>
+            </div>
+            <div class="text-right">
+              <div class="text-[11px] opacity-90">积分</div>
+              <div class="text-2xl font-extrabold" id="meScore">0</div>
+            </div>
+          </div>
+          <div class="mt-4 flex items-center justify-between bg-white/15 rounded-2xl px-3 py-2 relative">
+            <span class="text-xs">当前可约球</span>
+            <label class="inline-flex items-center cursor-pointer">
+              <input type="checkbox" id="toggleAvailable" class="sr-only peer">
+              <span class="w-11 h-6 bg-white/40 rounded-full relative transition peer-checked:bg-emerald-700">
+                <span class="absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full transition peer-checked:translate-x-5"></span>
+              </span>
+            </label>
+          </div>
+        </div>
+
+        <!-- 数据面板 -->
+        <div class="mt-4 grid grid-cols-2 gap-3">
+          <div class="bg-white rounded-2xl p-4 shadow-card">
+            <div class="text-xs text-gray-400">总场次</div>
+            <div class="text-2xl font-extrabold text-gray-800" id="statTotal">0</div>
+          </div>
+          <div class="bg-white rounded-2xl p-4 shadow-card">
+            <div class="text-xs text-gray-400">胜 / 负</div>
+            <div class="text-2xl font-extrabold text-gray-800"><span class="text-brand-500" id="statWin">0</span> / <span class="text-red-400" id="statLose">0</span></div>
+          </div>
+        </div>
+
+        <!-- 胜率环形图 + 趣味标签 -->
+        <div class="mt-3 bg-white rounded-2xl p-4 shadow-card flex items-center gap-4">
+          <svg viewBox="0 0 100 100" class="w-20 h-20 -rotate-90">
+            <circle cx="50" cy="50" r="42" stroke="#E5E7EB" stroke-width="10" fill="none"></circle>
+            <circle id="ringBar" cx="50" cy="50" r="42" stroke="#10B981" stroke-width="10" fill="none"
+                    stroke-linecap="round" stroke-dasharray="263.89" stroke-dashoffset="263.89"></circle>
+          </svg>
+          <div class="flex-1">
+            <div class="text-xs text-gray-400">胜率</div>
+            <div class="text-2xl font-extrabold text-gray-800" id="statRate">0%</div>
+            <div class="mt-2 flex gap-2 flex-wrap">
+              <span class="px-2 py-0.5 text-[10px] rounded-full bg-amber-100 text-amber-700">🏅 最佳队友：<b id="bestTeammate">--</b></span>
+              <span class="px-2 py-0.5 text-[10px] rounded-full bg-rose-100 text-rose-700">🕳 坑队友：<b id="worstTeammate">--</b></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 最佳搭档独立卡片 -->
+        <div class="mt-3 bg-white rounded-2xl p-4 shadow-card relative overflow-hidden">
+          <div class="absolute right-0 top-0 w-24 h-24 rounded-full bg-brand-50 -mr-10 -mt-10"></div>
+          <div class="text-xs text-gray-400">⭐ 最佳搭档</div>
+          <div class="mt-1 flex items-center gap-3 relative">
+            <div id="bestPartnerAvatar" class="w-12 h-12 rounded-2xl avatar-bg flex items-center justify-center text-xl">🏸</div>
+            <div class="flex-1">
+              <div class="text-base font-bold text-gray-800" id="bestPartnerName">--</div>
+              <div class="text-[11px] text-gray-400" id="bestPartnerMeta">组队 0 场 · 胜 0 场</div>
+            </div>
+            <div class="text-right">
+              <div class="text-[10px] text-gray-400">默契值</div>
+              <div class="text-lg font-extrabold text-brand-600" id="bestPartnerRate">--</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 相册 -->
+        <div class="mt-3 bg-white rounded-2xl p-4 shadow-card">
+          <div class="flex items-center justify-between mb-2">
+            <div class="text-sm font-bold text-gray-800">📷 球场合照</div>
+            <span class="text-xs text-gray-400" id="albumCount">0 张</span>
+          </div>
+          <div id="albumGrid" class="grid grid-cols-3 gap-2"></div>
+        </div>
+
+        <button id="btnLogout" class="mt-5 mb-2 w-full py-3 rounded-2xl bg-white border border-gray-200 text-gray-500 text-sm font-semibold btn-press">退出登录</button>
+      </section>
+    </main>
+
+    <!-- 底部 4 Tab 导航（顺序固定） -->
+    <nav id="bottomNav" class="hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur border-t border-gray-100" style="padding-bottom: env(safe-area-inset-bottom);">
+      <div class="max-w-[480px] mx-auto grid grid-cols-4">
+        <button data-tab="home" class="tab-btn btn-press flex flex-col items-center justify-center py-2.5 text-gray-400">
+          <span class="tab-ico">🏠</span><span class="text-[11px] mt-0.5">首页</span>
+        </button>
+        <button data-tab="records" class="tab-btn btn-press flex flex-col items-center justify-center py-2.5 text-gray-400">
+          <span class="tab-ico">📋</span><span class="text-[11px] mt-0.5">对战</span>
+        </button>
+        <button data-tab="rank" class="tab-btn btn-press flex flex-col items-center justify-center py-2.5 text-gray-400">
+          <span class="tab-ico">🏆</span><span class="text-[11px] mt-0.5">排行榜</span>
+        </button>
+        <button data-tab="profile" class="tab-btn btn-press flex flex-col items-center justify-center py-2.5 text-gray-400">
+          <span class="tab-ico">👤</span><span class="text-[11px] mt-0.5">我的</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+
+  <!-- 通用 Toast -->
+  <div id="toast" class="hidden fixed left-1/2 -translate-x-1/2 bottom-28 z-50 px-4 py-2 rounded-2xl bg-gray-900/85 text-white text-sm toast"></div>
+
+  <!-- ============================================================ -->
+  <!-- 业务逻辑脚本（全部内联，无外部 JS 文件）                       -->
+  <!-- ============================================================ -->
+  <script>
+  /* =====================================================================
+   * 拔德敏腾 - 业务主脚本
+   * 适配数字经济课程作业：单文件、纯前端、Supabase 后端、积分段位制
+   * 模块划分：
+   *   1) Supabase 客户端初始化
+   *   2) 全局状态与本地存储（localStorage）
+   *   3) 段位 / 积分工具
+   *   4) 视图路由（4 个 Tab + 模态层）
+   *   5) 登录与新用户补全
+   *   6) 首页：推荐 / 好友 / 邀约
+   *   7) 对战录入与历史
+   *   8) 排行榜
+   *   9) 个人中心（数据面板、最佳搭档、相册、退出）
+   *  10) 工具：Toast / 头像 / Emoji 头像选择
+   * ===================================================================== */
+  (function () {
+    'use strict';
+
+    // ===== 1) Supabase 客户端初始化 ============================================
+    // 固定公钥与链接（课程作业要求不可修改）
+    const SUPABASE_URL  = 'https://vbemktdaojzbnbkibqi.supabase.co';
+    const SUPABASE_KEY  = 'sb_publishable_vExwHBBikkGobltjItMRCQ_Quwcc8Df';
+    // 容错：若 jsDelivr 失败则降级到 esm.sh
+    let _supabase = null;
+    function initSupabase() {
+      try {
+        if (window.supabase && window.supabase.createClient) {
+          _supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+        }
+      } catch (e) {
+        console.warn('Supabase 初始化失败，进入本地演示模式', e);
+      }
+    }
+    initSupabase();
+
+    // 当 CDN/Supabase 不可用时使用本地内存模拟，避免本地双击打开空白页
+    let _supabaseReachable = true;
+    let _supabaseChecked = false;
+    async function checkSupabase() {
+      if (_supabaseChecked) return _supabaseReachable;
+      _supabaseChecked = true;
+      if (!_supabase) { _supabaseReachable = false; return false; }
+      try {
+        const ctrl = new AbortController();
+        setTimeout(() => ctrl.abort(), 3000);
+        const { error } = await _supabase.from('users').select('id').limit(1).abortSignal(ctrl.signal);
+        _supabaseReachable = !error;
+        if (!_supabaseReachable) console.warn('Supabase 不可达，切换到离线模式');
+        return _supabaseReachable;
+      } catch (e) {
+        _supabaseReachable = false;
+        console.warn('Supabase 连接失败，切换到离线模式:', e.message);
+        return false;
+      }
+    }
+
+    const _local = {
+      users: [],          // { id, phone, nickname, years, style, score, available, avatar, created_at }
+      friends: [],        // { id, user_phone, friend_phone, status, created_at }
+      records: [],        // { id, user_phone, teammate, opponent1, opponent2, is_win, score_text, note, rating, photo, created_at }
+      comments: []        // { id, record_id, from_phone, to_phone, rating, text, created_at }
+    };
+    function uid() { return 'l_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36); }
+    function nowIso() { return new Date().toISOString(); }
+
+    // 统一数据库访问层：先检测 Supabase 是否可达，不可达时直接使用本地模拟，避免报错刷屏
+    const DB = {
+      async listUsers() {
+        if (await checkSupabase() && _supabase) {
+          try {
+            const { data, error } = await _supabase.from('users').select('*').order('score', { ascending: false });
+            if (!error && data) return data;
+          } catch (e) {}
+        }
+        return _local.users.slice().sort((a, b) => b.score - a.score);
+      },
+      async getUserByPhone(phone) {
+        if (await checkSupabase() && _supabase) {
+          try {
+            const { data, error } = await _supabase.from('users').select('*').eq('phone', phone).maybeSingle();
+            if (!error) return data || null;
+          } catch (e) {}
+        }
+        return _local.users.find(u => u.phone === phone) || null;
+      },
+      async createUser(u) {
+        if (await checkSupabase() && _supabase) {
+          try {
+            const { data, error } = await _supabase.from('users').insert(u).select().maybeSingle();
+            if (!error && data) return data;
+          } catch (e) {}
+        }
+        const row = { id: uid(), created_at: nowIso(), ...u };
+        _local.users.push(row);
+        return row;
+      },
+      async updateUser(phone, patch) {
+        if (await checkSupabase() && _supabase) {
+          try {
+            const { data, error } = await _supabase.from('users').update(patch).eq('phone', phone).select().maybeSingle();
+            if (!error && data) return data;
+          } catch (e) {}
+        }
+        const u = _local.users.find(x => x.phone === phone);
+        if (u) Object.assign(u, patch);
+        return u || null;
+      },
+      async listFriends(phone) {
+        if (await checkSupabase() && _supabase) {
+          try {
+            const { data, error } = await _supabase.from('friend').select('*').or(`user_phone.eq.${phone},friend_phone.eq.${phone}`);
+            if (!error && data) return data;
+          } catch (e) {}
+        }
+        return _local.friends.filter(f => f.user_phone === phone || f.friend_phone === phone);
+      },
+      async addFriend(userPhone, friendPhone) {
+        if (await checkSupabase() && _supabase) {
+          try {
+            const { data, error } = await _supabase.from('friend').insert({ user_phone: userPhone, friend_phone: friendPhone, status: 'accepted' }).select().maybeSingle();
+            if (!error && data) return data;
+          } catch (e) {}
+        }
+        const row1 = { id: uid(), user_phone: userPhone, friend_phone: friendPhone, status: 'accepted', created_at: nowIso() };
+        const row2 = { id: uid(), user_phone: friendPhone, friend_phone: userPhone, status: 'accepted', created_at: nowIso() };
+        _local.friends.push(row1, row2);
+        return row1;
+      },
+      async removeFriend(userPhone, friendPhone) {
+        if (await checkSupabase() && _supabase) {
+          try {
+            await _supabase.from('friend').delete().or(`and(user_phone.eq.${userPhone},friend_phone.eq.${friendPhone}),and(user_phone.eq.${friendPhone},friend_phone.eq.${userPhone})`);
+          } catch (e) {}
+        }
+        _local.friends = _local.friends.filter(f => !(
+          (f.user_phone === userPhone && f.friend_phone === friendPhone) ||
+          (f.user_phone === friendPhone && f.user_phone === userPhone)
+        ));
+      },
+      async listRecords() {
+        if (await checkSupabase() && _supabase) {
+          try {
+            const { data, error } = await _supabase.from('game_record').select('*').order('created_at', { ascending: false });
+            if (!error && data) return data;
+          } catch (e) {}
+        }
+        return _local.records.slice().sort((a, b) => b.created_at.localeCompare(a.created_at));
+      },
+      async createRecord(r) {
+        if (await checkSupabase() && _supabase) {
+          try {
+            const { data, error } = await _supabase.from('game_record').insert(r).select().maybeSingle();
+            if (!error && data) return data;
+          } catch (e) {}
+        }
+        const row = { id: uid(), created_at: nowIso(), ...r };
+        _local.records.push(row);
+        return row;
+      },
+      async listComments(recordId) {
+        if (await checkSupabase() && _supabase) {
+          try {
+            const { data, error } = await _supabase.from('comment').select('*').eq('record_id', recordId);
+            if (!error && data) return data;
+          } catch (e) {}
+        }
+        return _local.comments.filter(c => c.record_id === recordId);
+      },
+      async createComment(c) {
+        if (await checkSupabase() && _supabase) {
+          try {
+            const { data, error } = await _supabase.from('comment').insert(c).select().maybeSingle();
+            if (!error && data) return data;
+          } catch (e) {}
+        }
+        const row = { id: uid(), created_at: nowIso(), ...c };
+        _local.comments.push(row);
+        return row;
+      }
+    };
+
+    // ===== 2) 全局状态与本地存储 ==============================================
+    const LS_KEY = 'bademinteng.session.v1';
+    const state = {
+      me: null,           // 当前登录用户（users 行）
+      users: [],          // 缓存全站用户
+      friends: [],        // 当前用户所有 friend 行
+      records: [],        // 全站对战记录
+      activeTab: 'home'
+    };
+
+    // 将当前用户持久化到 localStorage，刷新/重开页面自动保持登录
+    function saveSession(user) {
+      if (user) localStorage.setItem(LS_KEY, JSON.stringify({ phone: user.phone }));
+      else localStorage.removeItem(LS_KEY);
+    }
+    function readSession() {
+      try { const s = JSON.parse(localStorage.getItem(LS_KEY) || 'null'); return s && s.phone ? s.phone : null; }
+      catch (e) { return null; }
+    }
+
+    // ===== 3) 段位 / 积分工具 ==================================================
+    // 7 档段位：青铜/白银/黄金/铂金/钻石/大师/传奇
+    const TIERS = [
+      { name: '青铜',   cls: 'tier-bronze',   min: 0,   max: 50  },
+      { name: '白银',   cls: 'tier-silver',   min: 51,  max: 120 },
+      { name: '黄金',   cls: 'tier-gold',     min: 121, max: 220 },
+      { name: '铂金',   cls: 'tier-platinum', min: 221, max: 350 },
+      { name: '钻石',   cls: 'tier-diamond',  min: 351, max: 500 },
+      { name: '大师',   cls: 'tier-master',   min: 501, max: 700 },
+      { name: '传奇',   cls: 'tier-legend',   min: 701, max: 9999 }
+    ];
+    // 根据积分返回段位信息
+    function tierOf(score) {
+      for (const t of TIERS) if (score >= t.min && score <= t.max) return t;
+      return TIERS[TIERS.length - 1];
+    }
+    // 应用比赛结果到积分：赢+10 / 输-5，最低 0
+    function applyMatchScoreDelta(user, isWin) {
+      if (!user) return 0;
+      const delta = isWin ? 10 : -5;
+      const next = Math.max(0, (user.score || 0) + delta);
+      return next;
+    }
+
+    // ===== 4) 视图路由 =========================================================
+    const TABS = ['home', 'records', 'rank', 'profile'];
+    function showTab(name) {
+      if (!TABS.includes(name)) name = 'home';
+      state.activeTab = name;
+      ['home', 'records', 'rank', 'profile'].forEach(t => {
+        const el = document.getElementById('view-' + t);
+        if (el) el.classList.toggle('hidden', t !== name);
+      });
+      // 触发对应 Tab 数据刷新
+      if (name === 'home')     renderHome();
+      if (name === 'records')  renderRecords();
+      if (name === 'rank')     renderRank();
+      if (name === 'profile')  renderProfile();
+      // 底部 tab 样式
+      document.querySelectorAll('.tab-btn').forEach(b => {
+        b.classList.toggle('tab-active', b.dataset.tab === name);
+      });
+    }
+
+    // 绑定底部 4 个 Tab 的点击切换事件
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.onclick = function () {
+        showTab(this.dataset.tab);
+      };
+    });
+
+    // ===== 5) 登录与新用户补全 =================================================
+    const AVATARS = ['🏸','🐯','🐻','🐱','🦊','🐼','🦁','🐸','🐵','🦄','🐲','⚡','🔥','🌟','🍀','🎯'];
+    function renderAvatarPicker() {
+      const wrap = document.getElementById('pfAvatarPicker');
+      wrap.innerHTML = '';
+      AVATARS.forEach((emo, idx) => {
+        const btn = document.createElement('button');
+        btn.className = 'btn-press w-9 h-9 rounded-xl border border-gray-200 text-lg hover:bg-brand-50';
+        btn.textContent = emo;
+        btn.dataset.val = emo;
+        if (idx === 0) btn.classList.add('bg-brand-50', 'border-brand-300');
+        btn.onclick = () => {
+          wrap.querySelectorAll('button').forEach(b => b.classList.remove('bg-brand-50', 'border-brand-300'));
+          btn.classList.add('bg-brand-50', 'border-brand-300');
+        };
+        wrap.appendChild(btn);
+      });
+    }
+    renderAvatarPicker();
+
+    // 校验 11 位数字手机号
+    function isValidPhone(p) { return /^\d{11}$/.test(p); }
+
+    // 登录按钮处理：查重 / 补全
+    document.getElementById('btnLogin').onclick = async function () {
+      const phone = (document.getElementById('loginPhone').value || '').trim();
+      if (!isValidPhone(phone)) { toast('请输入合法的 11 位手机号'); return; }
+      const user = await DB.getUserByPhone(phone);
+      if (user) {
+        state.me = user;
+        saveSession(user);
+        enterApp();
+        toast('欢迎回来，' + (user.nickname || '球友'));
+      } else {
+        // 新用户：弹出补全资料弹层
+        document.getElementById('pfTitle').textContent = '完善资料 · 一起开打';
+        document.getElementById('pfDesc').textContent = '仅需 3 项，球友会更快认识你';
+        document.getElementById('modalProfile').classList.remove('hidden');
+        document.getElementById('modalProfile').dataset.phone = phone;
+        document.getElementById('modalProfile').dataset.mode = 'create';
+      }
+    };
+
+    // 保存补全资料（仅新用户注册时使用）
+    document.getElementById('btnPfSave').onclick = async function () {
+      const phone = document.getElementById('modalProfile').dataset.phone;
+      const nickname = (document.getElementById('pfNick').value || '').trim() || ('球友' + phone.slice(-4));
+      const years = parseInt(document.getElementById('pfYears').value || '0', 10) || 0;
+      const style = document.getElementById('pfStyle').value || '全能';
+      const avatar = (document.querySelector('#pfAvatarPicker button.bg-brand-50') || {}).dataset?.val || '🏸';
+      const newUser = await DB.createUser({
+        phone, nickname, years, style, score: 0, available: true, avatar
+      });
+      state.me = newUser;
+      saveSession(newUser);
+      document.getElementById('modalProfile').classList.add('hidden');
+      enterApp();
+      toast('欢迎加入拔德敏腾！');
+    };
+
+    // 退出登录
+    document.getElementById('btnLogout').onclick = function () {
+      state.me = null;
+      saveSession(null);
+      document.getElementById('mainFrame').classList.add('hidden');
+      document.getElementById('bottomNav').classList.add('hidden');
+      document.getElementById('topBar').classList.add('hidden');
+      document.getElementById('view-login').classList.remove('hidden');
+      document.getElementById('loginPhone').value = '';
+      toast('已退出登录');
+    };
+
+    // 进入主框架
+    async function enterApp() {
+      document.getElementById('view-login').classList.add('hidden');
+      document.getElementById('mainFrame').classList.remove('hidden');
+      document.getElementById('bottomNav').classList.remove('hidden');
+      document.getElementById('topBar').classList.remove('hidden');
+      await refreshAll();
+      showTab('home');
+    }
+
+    // 拉取并刷新全局缓存
+    async function refreshAll() {
+      state.users   = await DB.listUsers();
+      state.friends = state.me ? await DB.listFriends(state.me.phone) : [];
+      state.records = await DB.listRecords();
+      updateInviteBadge();
+    }
+
+    // ===== 6) 首页：推荐 / 好友 / 邀约 ========================================
+    // 推荐球友：随机 3 位非好友且可约用户
+    function renderRecommend() {
+      const list = document.getElementById('recommendList');
+      list.innerHTML = '';
+      const myPhone = state.me.phone;
+      const friendPhones = new Set(state.friends.filter(f => f.status === 'accepted').map(f => f.user_phone === myPhone ? f.friend_phone : f.user_phone));
+      const candidates = state.users.filter(u => u.phone !== myPhone && !friendPhones.has(u.phone) && u.available !== false);
+      // 打乱后取 3 位
+      const picks = candidates.sort(() => Math.random() - 0.5).slice(0, 3);
+      if (picks.length === 0) {
+        list.innerHTML = emptyState('🏸', '暂无可推荐的球友，先去添加好友吧～');
+        return;
+      }
+      picks.forEach(u => list.appendChild(recommendCard(u)));
+    }
+    function recommendCard(u) {
+      const t = tierOf(u.score || 0);
+      const card = document.createElement('div');
+      card.className = 'bg-white rounded-2xl shadow-card p-3 flex items-center gap-3 btn-press';
+      card.innerHTML = `
+        <div class="relative w-12 h-12 rounded-2xl avatar-bg flex items-center justify-center text-xl">${u.avatar || '🏸'}
+          <span class="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 border-2 border-white"></span>
+        </div>
+        <div class="flex-1 min-w-0">
+          <div class="flex items-center gap-2">
+            <div class="text-sm font-bold text-gray-800 truncate">${escapeHtml(u.nickname || '匿名')}</div>
+            <span class="text-[10px] px-1.5 py-0.5 rounded-full tier-bar-static ${t.cls} text-white/0"></span>
+          </div>
+          <div class="text-[11px] text-gray-400 mt-0.5">${escapeHtml(u.style || '全能')} · 球龄 ${u.years || 0} 年</div>
+        </div>
+        <button class="btn-press px-3 py-1.5 rounded-xl bg-brand-50 text-brand-600 text-xs font-semibold">约球</button>
+      `;
+      // 点击约球：写入 friend 记录（pending）作为邀约占位
+      card.querySelector('button').onclick = async function () {
+        await DB.addFriend(state.me.phone, u.phone); // 简化：直接互为好友
+        await refreshAll();
+        renderHome();
+        toast('已发送约球邀请 ✉️');
+      };
+      return card;
+    }
+
+    // 好友列表
+    function renderFriends() {
+      const list = document.getElementById('friendList');
+      list.innerHTML = '';
+      const myPhone = state.me.phone;
+      const accepted = state.friends.filter(f => f.status === 'accepted');
+      const friendPhones = accepted.map(f => f.user_phone === myPhone ? f.friend_phone : f.user_phone);
+      const users = state.users.filter(u => friendPhones.includes(u.phone));
+      document.getElementById('friendCount').textContent = users.length + ' 位';
+      if (users.length === 0) {
+        list.innerHTML = emptyState('👥', '还没有球友，点击上方「+ 添加球友」输入手机号即可添加～');
+        return;
+      }
+      users.forEach(u => {
+        const t = tierOf(u.score || 0);
+        const item = document.createElement('div');
+        const isOnline = u.available !== false;
+        item.className = 'bg-white rounded-2xl shadow-card p-3 flex items-center gap-3';
+        item.innerHTML = `
+          <div class="relative w-11 h-11 rounded-2xl avatar-bg flex items-center justify-center text-lg">${u.avatar || '🏸'}
+            ${isOnline ? '<span class="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 border-2 border-white pulse-dot"></span>' : ''}
+          </div>
+          <div class="flex-1 min-w-0">
+            <div class="text-sm font-semibold text-gray-800 truncate">${escapeHtml(u.nickname || '匿名')}</div>
+            <div class="text-[11px] text-gray-400">${escapeHtml(u.style || '全能')} · ${u.years || 0}年球龄</div>
+          </div>
+          <div class="flex flex-col items-end gap-1">
+            <span class="text-[10px] px-2 py-0.5 rounded-full text-white ${t.cls}">${t.name} ${u.score || 0}</span>
+            <button class="btn-del text-[10px] text-gray-400">移除</button>
+          </div>
+        `;
+        item.querySelector('.btn-del').onclick = function () {
+          customConfirm('删除好友', '确定要删除好友 ' + (u.nickname || u.phone) + ' 吗？', async function (ok) {
+            if (!ok) return;
+            await DB.removeFriend(state.me.phone, u.phone);
+            await refreshAll();
+            renderHome();
+            toast('已删除好友');
+          });
+        };
+        list.appendChild(item);
+      });
+    }
+
+    // 邀约红点（以 friend.status === pending 模拟"待我处理"）
+    function updateInviteBadge() {
+      const myPhone = state.me.phone;
+      // 简化处理：当 friend 记录中存在 status != accepted 时显示红点
+      const pending = state.friends.filter(f => f.status !== 'accepted');
+      const badge = document.getElementById('inviteBadge');
+      const banner = document.getElementById('inviteBanner');
+      if (pending.length > 0) {
+        badge.classList.remove('hidden');
+        badge.textContent = pending.length;
+        banner.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+        banner.classList.add('hidden');
+      }
+    }
+
+    function renderHome() {
+      if (!state.me) return;
+      renderRecommend();
+      renderFriends();
+      document.getElementById('recRefresh').onclick = renderRecommend;
+    }
+
+    // 添加球友逻辑（支持顶部搜索按钮与"+ 添加球友"按钮复用）
+    function doAddFriend() {
+      customPrompt('添加球友', '请输入对方 11 位手机号', async function (phone) {
+        if (!phone) return;
+        if (!isValidPhone(phone)) { toast('手机号格式错误'); return; }
+        if (phone === state.me.phone) { toast('不能添加自己'); return; }
+        let u = await DB.getUserByPhone(phone);
+        if (!u) {
+          // 一键建档（确保互为好友时不阻塞）
+          u = await DB.createUser({ phone, nickname: '球友' + phone.slice(-4), years: 1, style: '全能', score: 0, available: true, avatar: '🏸' });
+          state.users = await DB.listUsers();
+        }
+        await DB.addFriend(state.me.phone, u.phone);
+        await refreshAll();
+        renderHome();
+        toast('已添加 ' + (u.nickname || u.phone));
+      }, { inputType: 'tel' });
+    }
+    const btnSearchFriend = document.getElementById('btnSearchFriend');
+    const btnAddFriendInline = document.getElementById('btnAddFriendInline');
+    if (btnSearchFriend) btnSearchFriend.addEventListener('click', doAddFriend);
+    if (btnAddFriendInline) {
+      btnAddFriendInline.addEventListener('click', function (e) {
+        e.stopPropagation();
+        e.preventDefault();
+        doAddFriend();
+      });
+    }
+
+    document.getElementById('btnInvites').onclick = function () { toast('当前没有新的待处理邀约'); };
+    document.getElementById('btnOpenInvites').onclick = function () { toast('当前没有新的待处理邀约'); };
+
+    // ===== 7) 对战录入与历史 ===================================================
+    // 录入弹层
+    function openMatchModal(prefill) {
+      const m = document.createElement('div');
+      m.id = 'modalMatch';
+      m.className = 'fixed inset-0 z-50 modal-mask flex items-end sm:items-center justify-center';
+      m.innerHTML = `
+        <div class="bg-white w-full max-w-[480px] rounded-t-3xl sm:rounded-3xl p-5 animate-slideup max-h-[88vh] overflow-y-auto scrollbar-hide">
+          <div class="flex items-center justify-between">
+            <h3 class="text-base font-bold text-gray-800">📝 新增对局录入</h3>
+            <button class="btn-cancel text-gray-400 text-sm">关闭</button>
+          </div>
+          <div class="mt-3 space-y-3">
+            <div class="grid grid-cols-3 gap-2">
+              <div>
+                <label class="text-[11px] text-gray-500">队友手机号</label>
+                <input id="mTeammate" class="input-focus mt-1 w-full px-3 py-2 rounded-xl border border-gray-200 text-sm" placeholder="可选" />
+              </div>
+              <div>
+                <label class="text-[11px] text-gray-500">对手1</label>
+                <input id="mOpp1" class="input-focus mt-1 w-full px-3 py-2 rounded-xl border border-gray-200 text-sm" placeholder="必填" />
+              </div>
+              <div>
+                <label class="text-[11px] text-gray-500">对手2</label>
+                <input id="mOpp2" class="input-focus mt-1 w-full px-3 py-2 rounded-xl border border-gray-200 text-sm" placeholder="可选" />
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="text-[11px] text-gray-500">结果</label>
+                <select id="mResult" class="input-focus mt-1 w-full px-3 py-2 rounded-xl border border-gray-200 text-sm bg-white">
+                  <option value="win">胜 +10</option>
+                  <option value="lose">负 -5</option>
+                </select>
+              </div>
+              <div>
+                <label class="text-[11px] text-gray-500">比分</label>
+                <input id="mScore" class="input-focus mt-1 w-full px-3 py-2 rounded-xl border border-gray-200 text-sm" placeholder="21:18" value="21:18" />
+              </div>
+            </div>
+            <div>
+              <label class="text-[11px] text-gray-500">本局备注</label>
+              <textarea id="mNote" rows="2" class="input-focus mt-1 w-full px-3 py-2 rounded-xl border border-gray-200 text-sm" placeholder="例如：网前挑球被压制，反手还需加强"></textarea>
+            </div>
+            <div>
+              <label class="text-[11px] text-gray-500">自评星级</label>
+              <div id="mStar" class="mt-1 flex items-center gap-1"></div>
+            </div>
+            <div>
+              <label class="text-[11px] text-gray-500">合照（可选）</label>
+              <input id="mPhoto" type="file" accept="image/*" class="mt-1 block w-full text-xs text-gray-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:bg-brand-50 file:text-brand-600" />
+              <div id="mPhotoPrev" class="mt-2 hidden w-20 h-20 rounded-xl photo-thumb border border-gray-200"></div>
+            </div>
+          </div>
+          <button id="mSave" class="btn-press mt-4 w-full py-3 rounded-2xl bg-gradient-to-r from-brand-400 to-brand-500 text-white font-semibold shadow-soft">保存对局</button>
+        </div>
+      `;
+      document.body.appendChild(m);
+      m.querySelector('.btn-cancel').onclick = () => m.remove();
+      m.onclick = (e) => { if (e.target === m) m.remove(); };
+
+      // 星级交互
+      const starWrap = m.querySelector('#mStar');
+      let curRating = 4;
+      const paintStar = () => {
+        starWrap.innerHTML = '';
+        for (let i = 1; i <= 5; i++) {
+          const s = document.createElement('span'); s.className = 'star';
+          s.innerHTML = starSvg(i <= curRating);
+          s.onclick = () => { curRating = i; paintStar(); };
+          starWrap.appendChild(s);
+        }
+      };
+      paintStar();
+
+      // 图片预览（base64 存库）
+      let photoData = '';
+      m.querySelector('#mPhoto').onchange = (e) => {
+        const f = e.target.files && e.target.files[0];
+        if (!f) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          photoData = reader.result;
+          const prev = m.querySelector('#mPhotoPrev');
+          prev.classList.remove('hidden');
+          prev.style.backgroundImage = `url(${photoData})`;
+        };
+        reader.readAsDataURL(f);
+      };
+
+      // 保存
+      m.querySelector('#mSave').onclick = async function () {
+        const teammate = (m.querySelector('#mTeammate').value || '').trim();
+        const opp1 = (m.querySelector('#mOpp1').value || '').trim();
+        const opp2 = (m.querySelector('#mOpp2').value || '').trim();
+        if (!opp1) { toast('请至少填写对手1手机号'); return; }
+        const isWin = m.querySelector('#mResult').value === 'win';
+        const score_text = (m.querySelector('#mScore').value || '').trim() || (isWin ? '21:18' : '18:21');
+        const note = (m.querySelector('#mNote').value || '').trim();
+        // 写入对局
+        const rec = await DB.createRecord({
+          user_phone: state.me.phone,
+          teammate, opponent1: opp1, opponent2: opp2,
+          is_win: isWin, score_text, note,
+          rating: curRating, photo: photoData
+        });
+        // 更新积分（仅当前用户；对手积分在对手录入自己记录时结算）
+        const me = state.users.find(u => u.phone === state.me.phone);
+        const newScore = applyMatchScoreDelta(me, isWin);
+        await DB.updateUser(state.me.phone, { score: newScore });
+        // 若有队友，同步给队友 +10/-5
+        if (teammate && isValidPhone(teammate)) {
+          const tm = state.users.find(u => u.phone === teammate);
+          if (tm) {
+            const tScore = applyMatchScoreDelta(tm, isWin);
+            await DB.updateUser(teammate, { score: tScore });
+          }
+        }
+        // 若有对手，给对手反向积分
+        [opp1, opp2].filter(Boolean).filter(isValidPhone).forEach(async (op) => {
+          const ou = state.users.find(u => u.phone === op);
+          if (ou) {
+            const oScore = applyMatchScoreDelta(ou, !isWin);
+            await DB.updateUser(op, { score: oScore });
+          }
+        });
+        // 自动写一条自评
+        await DB.createComment({ record_id: rec.id, from_phone: state.me.phone, to_phone: state.me.phone, rating: curRating, text: note || '自评' });
+        m.remove();
+        await refreshAll();
+        renderRecords();
+        showTab('records');
+        toast(isWin ? '🎉 胜利 +10 积分' : '💪 再接再厉 -5（已锁最低 0）');
+      };
+    }
+    // 渲染历史对局列表
+    function renderRecords() {
+      const list = document.getElementById('recordList');
+      list.innerHTML = '';
+      const mine = state.records.filter(r => r.user_phone === state.me.phone);
+      if (mine.length === 0) {
+        list.innerHTML = emptyState('📋', '还没有对局记录，点击右上角新增吧～', 'mt-10');
+        return;
+      }
+      mine.forEach(r => {
+        const item = document.createElement('div');
+        item.className = 'bg-white rounded-2xl shadow-card p-4';
+        const winBadge = r.is_win
+          ? '<span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-semibold">胜 +10</span>'
+          : '<span class="text-[10px] px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 font-semibold">负 -5</span>';
+        item.innerHTML = `
+          <div class="flex items-center justify-between">
+            <div class="text-sm font-bold text-gray-800">${r.score_text || (r.is_win ? '21:18' : '18:21')}</div>
+            <div class="flex items-center gap-2">${winBadge}<span class="text-[11px] text-gray-400">${formatDate(r.created_at)}</span></div>
+          </div>
+          <div class="mt-2 text-[12px] text-gray-500">队友：${escapeHtml(r.teammate || '—')}  ·  对手：${escapeHtml(r.opponent1 || '—')} / ${escapeHtml(r.opponent2 || '—')}</div>
+          <div class="mt-1 text-[12px] text-gray-600">${escapeHtml(r.note || '')}</div>
+          <div class="mt-2 flex items-center justify-between">
+            <div class="flex items-center gap-0.5">${starRow(r.rating || 0)}</div>
+            ${r.photo ? `<div class="w-10 h-10 rounded-xl photo-thumb border border-gray-200" style="background-image:url(${r.photo})"></div>` : ''}
+          </div>
+        `;
+        list.appendChild(item);
+      });
+    }
+    document.getElementById('btnAddMatch').onclick = function () { openMatchModal(); };
+
+    // ===== 8) 排行榜 ===========================================================
+    function renderRank() {
+      const list = document.getElementById('rankList');
+      list.innerHTML = '';
+      const sorted = state.users.slice().sort((a, b) => (b.score || 0) - (a.score || 0));
+      if (sorted.length === 0) {
+        list.innerHTML = emptyState('🏆', '暂无榜单数据');
+        return;
+      }
+      sorted.forEach((u, idx) => {
+        const t = tierOf(u.score || 0);
+        const row = document.createElement('div');
+        const isMe = u.phone === state.me.phone;
+        row.className = `bg-white rounded-2xl shadow-card p-3 flex items-center gap-3 relative overflow-hidden ${isMe ? 'ring-2 ring-brand-300' : ''}`;
+        row.innerHTML = `
+          <div class="tier-bar ${t.cls}"></div>
+          <div class="w-8 text-center text-sm font-extrabold ${idx < 3 ? 'text-amber-500' : 'text-gray-400'}">${idx + 1}</div>
+          <div class="w-10 h-10 rounded-2xl avatar-bg flex items-center justify-center text-lg">${u.avatar || '🏸'}</div>
+          <div class="flex-1 min-w-0">
+            <div class="text-sm font-bold text-gray-800 truncate">${escapeHtml(u.nickname || '匿名')}${isMe ? ' <span class="text-[10px] text-brand-600">(我)</span>' : ''}</div>
+            <div class="text-[11px] text-gray-400">${escapeHtml(u.style || '全能')} · ${u.years || 0}年</div>
+          </div>
+          <div class="text-right">
+            <div class="text-[10px] px-2 py-0.5 rounded-full text-white ${t.cls}">${t.name}</div>
+            <div class="text-sm font-extrabold text-gray-800 mt-1">${u.score || 0}</div>
+          </div>
+        `;
+        list.appendChild(row);
+      });
+    }
+
+    // ===== 9) 个人中心 =========================================================
+    function renderProfile() {
+      const me = state.users.find(u => u.phone === state.me.phone) || state.me;
+      state.me = me;
+      const t = tierOf(me.score || 0);
+      document.getElementById('meAvatar').textContent = me.avatar || '🏸';
+      document.getElementById('meNick').textContent = me.nickname || '匿名';
+      document.getElementById('meMeta').textContent = `${me.style || '全能'} · 球龄 ${me.years || 0} 年`;
+      document.getElementById('meScore').textContent = me.score || 0;
+      document.getElementById('meTier').textContent = t.name;
+      // 开关
+      const toggle = document.getElementById('toggleAvailable');
+      toggle.checked = me.available !== false;
+      toggle.onchange = async function () {
+        await DB.updateUser(me.phone, { available: toggle.checked });
+        await refreshAll();
+        toast(toggle.checked ? '已开启可约' : '已关闭可约');
+      };
+      // 数据统计
+      const mine = state.records.filter(r => r.user_phone === me.phone);
+      const wins = mine.filter(r => r.is_win).length;
+      const total = mine.length;
+      const lose = total - wins;
+      const rate = total === 0 ? 0 : Math.round((wins / total) * 100);
+      document.getElementById('statTotal').textContent = total;
+      document.getElementById('statWin').textContent = wins;
+      document.getElementById('statLose').textContent = lose;
+      document.getElementById('statRate').textContent = rate + '%';
+      // 环形图
+      const ring = document.getElementById('ringBar');
+      const C = 2 * Math.PI * 42; // 263.89
+      ring.setAttribute('stroke-dasharray', C);
+      ring.setAttribute('stroke-dashoffset', C * (1 - rate / 100));
+      ring.setAttribute('stroke', t.cls.includes('gold') ? '#F59E0B' : (t.cls.includes('silver') ? '#60A5FA' : '#10B981'));
+
+      // 最佳搭档：与本人组队场次最多且胜场最高的固定搭档
+      const bestPartner = computeBestPartner(me.phone);
+      if (bestPartner) {
+        const partner = state.users.find(u => u.phone === bestPartner.phone) || { phone: bestPartner.phone, nickname: bestPartner.phone, avatar: '🏸' };
+        document.getElementById('bestPartnerName').textContent = partner.nickname || '匿名';
+        document.getElementById('bestPartnerMeta').textContent = `组队 ${bestPartner.total} 场 · 胜 ${bestPartner.wins} 场`;
+        document.getElementById('bestPartnerAvatar').textContent = partner.avatar || '🏸';
+        document.getElementById('bestPartnerRate').textContent = bestPartner.total > 0 ? Math.round((bestPartner.wins / bestPartner.total) * 100) + '%' : '--';
+      } else {
+        document.getElementById('bestPartnerName').textContent = '暂无';
+        document.getElementById('bestPartnerMeta').textContent = '多约队友，记录你们的默契吧～';
+        document.getElementById('bestPartnerAvatar').textContent = '🤝';
+        document.getElementById('bestPartnerRate').textContent = '--';
+      }
+
+      // 趣味标签：最佳队友（胜率最高）、坑队友（胜率最低）—— 在我的视角下，作为队友一起打过的队友
+      const tag = computeTeammateTags(me.phone);
+      document.getElementById('bestTeammate').textContent = tag.best ? `${tag.best.nickname}(${tag.best.rate}%)` : '—';
+      document.getElementById('worstTeammate').textContent = tag.worst && tag.worst !== tag.best ? `${tag.worst.nickname}(${tag.worst.rate}%)` : '—';
+
+      // 相册
+      const album = mine.filter(r => r.photo).map(r => r.photo);
+      const grid = document.getElementById('albumGrid');
+      grid.innerHTML = '';
+      document.getElementById('albumCount').textContent = album.length + ' 张';
+      if (album.length === 0) {
+        grid.innerHTML = '<div class="col-span-3 text-center text-xs text-gray-400 py-6">还没有球场合照，录入对局时上传一张吧～</div>';
+      } else {
+        album.forEach(src => {
+          const d = document.createElement('div');
+          d.className = 'aspect-square rounded-xl photo-thumb border border-gray-200';
+          d.style.backgroundImage = `url(${src})`;
+          grid.appendChild(d);
+        });
+      }
+    }
+
+    // 最佳搭档算法：统计与某人同时作为队友的场次最多且胜场最多
+    function computeBestPartner(myPhone) {
+      const map = new Map();
+      state.records.forEach(r => {
+        if (r.user_phone !== myPhone) return;
+        if (!r.teammate) return;
+        const k = r.teammate;
+        if (!map.has(k)) map.set(k, { phone: k, total: 0, wins: 0 });
+        const v = map.get(k);
+        v.total += 1;
+        if (r.is_win) v.wins += 1;
+      });
+      const arr = Array.from(map.values());
+      if (arr.length === 0) return null;
+      arr.sort((a, b) => b.total - a.total || b.wins - a.wins);
+      return arr[0];
+    }
+    // 最佳/坑队友：作为"我的队友"出现的所有手机号中胜率最高/最低
+    function computeTeammateTags(myPhone) {
+      const map = new Map();
+      state.records.forEach(r => {
+        if (r.user_phone !== myPhone) return;
+        if (!r.teammate) return;
+        const k = r.teammate;
+        if (!map.has(k)) map.set(k, { phone: k, total: 0, wins: 0 });
+        const v = map.get(k);
+        v.total += 1;
+        if (r.is_win) v.wins += 1;
+      });
+      const arr = Array.from(map.values()).map(x => ({
+        phone: x.phone, nickname: (state.users.find(u => u.phone === x.phone) || {}).nickname || x.phone,
+        total: x.total, wins: x.wins, rate: x.total > 0 ? Math.round((x.wins / x.total) * 100) : 0
+      }));
+      if (arr.length === 0) return { best: null, worst: null };
+      arr.sort((a, b) => b.rate - a.rate);
+      return { best: arr[0], worst: arr[arr.length - 1] };
+    }
+
+    // ===== 10) 工具 ============================================================
+    // 自定义输入模态框（替代原生 prompt，兼容所有 Webview/微信浏览器）
+    function customPrompt(title, placeholder, callback, options) {
+      options = options || {};
+      const inputType = options.inputType || 'text';
+      const mask = document.createElement('div');
+      mask.className = 'fixed inset-0 z-50 modal-mask flex items-end sm:items-center justify-center';
+      mask.innerHTML = `
+        <div class="bg-white w-full max-w-[480px] rounded-t-3xl sm:rounded-3xl p-5 animate-slideup">
+          <h3 class="text-base font-bold text-gray-800">${escapeHtml(title)}</h3>
+          <input class="input-focus mt-3 w-full px-4 py-3 rounded-2xl border border-gray-200 text-base" type="${inputType}" placeholder="${escapeHtml(placeholder || '')}" />
+          <div class="mt-4 flex gap-2">
+            <button class="btn-cancel btn-press flex-1 py-2.5 rounded-2xl bg-gray-100 text-gray-600 font-semibold">取消</button>
+            <button class="btn-ok btn-press flex-1 py-2.5 rounded-2xl bg-gradient-to-r from-brand-400 to-brand-500 text-white font-semibold shadow-soft">确定</button>
+          </div>
+        </div>`;
+      document.body.appendChild(mask);
+      const input = mask.querySelector('input');
+      setTimeout(() => input.focus(), 80);
+      function done(val) { mask.remove(); callback(val); }
+      mask.querySelector('.btn-cancel').onclick = () => done(null);
+      mask.querySelector('.btn-ok').onclick = () => done(input.value.trim());
+      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') done(input.value.trim()); });
+      mask.onclick = (e) => { if (e.target === mask) done(null); };
+    }
+
+    // 自定义确认模态框（替代原生 confirm）
+    function customConfirm(title, message, callback) {
+      const mask = document.createElement('div');
+      mask.className = 'fixed inset-0 z-50 modal-mask flex items-end sm:items-center justify-center';
+      mask.innerHTML = `
+        <div class="bg-white w-full max-w-[480px] rounded-t-3xl sm:rounded-3xl p-5 animate-slideup">
+          <h3 class="text-base font-bold text-gray-800">${escapeHtml(title)}</h3>
+          <p class="mt-2 text-sm text-gray-600">${escapeHtml(message || '')}</p>
+          <div class="mt-4 flex gap-2">
+            <button class="btn-cancel btn-press flex-1 py-2.5 rounded-2xl bg-gray-100 text-gray-600 font-semibold">取消</button>
+            <button class="btn-ok btn-press flex-1 py-2.5 rounded-2xl bg-gradient-to-r from-brand-400 to-brand-500 text-white font-semibold shadow-soft">确定</button>
+          </div>
+        </div>`;
+      document.body.appendChild(mask);
+      function done(ok) { mask.remove(); callback(ok); }
+      mask.querySelector('.btn-cancel').onclick = () => done(false);
+      mask.querySelector('.btn-ok').onclick = () => done(true);
+      mask.onclick = (e) => { if (e.target === mask) done(false); };
+    }
+
+    function toast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.remove('hidden');
+      clearTimeout(t._timer);
+      t._timer = setTimeout(() => t.classList.add('hidden'), 1600);
+    }
+    function escapeHtml(s) {
+      return String(s == null ? '' : s)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+    function starSvg(active) {
+      return `<svg viewBox="0 0 24 24" fill="${active ? '#F59E0B' : 'none'}" stroke="${active ? '#F59E0B' : '#D1D5DB'}" stroke-width="1.5"><path d="M12 2.5l2.95 5.98 6.6.96-4.78 4.66 1.13 6.58L12 17.77l-5.9 3.1 1.13-6.58L2.45 9.44l6.6-.96L12 2.5z"/></svg>`;
+    }
+    function starRow(n) {
+      let s = '';
+      for (let i = 1; i <= 5; i++) s += `<span class="inline-block w-4 h-4">${starSvg(i <= n)}</span>`;
+      return s;
+    }
+    function formatDate(iso) {
+      if (!iso) return '';
+      const d = new Date(iso);
+      const pad = (n) => n < 10 ? '0' + n : n;
+      return `${d.getMonth() + 1}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+    function emptyState(emoji, text, extra = '') {
+      return `
+        <div class="empty-illust rounded-2xl border border-dashed border-gray-200 ${extra || 'mt-2'} py-10 text-center">
+          <div class="text-4xl">${emoji}</div>
+          <div class="mt-2 text-sm text-gray-500">${escapeHtml(text)}</div>
+        </div>`;
+    }
+
+    // ===== 启动：尝试恢复登录 ==================================================
+    (async function bootstrap() {
+      const phone = readSession();
+      if (phone) {
+        const u = await DB.getUserByPhone(phone);
+        if (u) { state.me = u; await refreshAll(); enterApp(); return; }
+      }
+      // 未登录保持登录页
+    })();
+
+    // 暴露调试钩子（开发期可读，作业答辩演示用）
+    window.BDM = { state, DB, tierOf, applyMatchScoreDelta, refreshAll };
+  })();
+  </script>
+</body>
+</html>
